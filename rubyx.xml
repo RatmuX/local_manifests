@@ -9,9 +9,9 @@
   <project path="hardware/mediatek" name="android_hardware_mediatek" remote="ratmux" revision="seventeen-qpr2-test" />
   <project path="hardware/xiaomi" name="android_hardware_xiaomi" remote="ratmux" revision="seventeen-qpr2-test" />
   <project path="kernel/xiaomi/mt6877" name="android_kernel_xiaomi_mt6877" remote="ratmux" revision="seventeen-qpr2-test" clone-depth="1" />
+  <project path="vendor/xiaomi/miuicamera-rubyx" name="android_vendor_xiaomi_miuicamera-rubyx" remote="ratmux" revision="seventeen-qpr2-test" clone-depth="1" />
   <project path="vendor/xiaomi/rubyx" name="android_vendor_xiaomi_rubyx" remote="ratmux" revision="seventeen-qpr2-test" clone-depth="1" />
 
   <!-- No QPR2 changes needed -->
   <project path="device/mediatek/sepolicy_vndr" name="android_device_mediatek_sepolicy_vndr" remote="ratmux" revision="lineage-24.0" />
-  <project path="vendor/xiaomi/miuicamera-rubyx" name="android_vendor_xiaomi_miuicamera-rubyx" remote="ratmux" revision="lineage-24.0" clone-depth="1" />
 </manifest>
