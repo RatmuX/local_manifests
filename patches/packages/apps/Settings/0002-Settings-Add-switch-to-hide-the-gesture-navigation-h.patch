@@ -6,14 +6,17 @@ Subject: [PATCH 2/2] Settings: Add switch to hide the gesture navigation hint
 The hint is drawn by the launcher, so toggle an overlay that makes its
 colors transparent. The switch stays hidden when the overlay is missing.
 
+The launcher does not create the hint again when an overlay changes, so
+restart its process to apply the change right away.
+
 Signed-off-by: RatmuX <RatmuX@users.noreply.github.com>
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
 ---
  res/values-tr/navigation_hint_strings.xml     | 10 +++
  res/values/navigation_hint_strings.xml        | 10 +++
  res/xml/gesture_navigation_settings.xml       |  6 ++
- ...ideNavigationHintPreferenceController.java | 65 +++++++++++++++++++
- 4 files changed, 91 insertions(+)
+ ...ideNavigationHintPreferenceController.java | 83 +++++++++++++++++++
+ 4 files changed, 109 insertions(+)
  create mode 100644 res/values-tr/navigation_hint_strings.xml
  create mode 100644 res/values/navigation_hint_strings.xml
  create mode 100644 src/com/android/settings/gestures/HideNavigationHintPreferenceController.java
@@ -69,10 +72,10 @@ index d271985..990384a 100644
          android:persistent="false"
 diff --git a/src/com/android/settings/gestures/HideNavigationHintPreferenceController.java b/src/com/android/settings/gestures/HideNavigationHintPreferenceController.java
 new file mode 100644
-index 0000000..1f8f9ce
+index 0000000..bff0cc7
 --- /dev/null
 +++ b/src/com/android/settings/gestures/HideNavigationHintPreferenceController.java
-@@ -0,0 +1,65 @@
+@@ -0,0 +1,83 @@
 +/*
 + * SPDX-FileCopyrightText: 2026 RatmuX
 + * SPDX-License-Identifier: Apache-2.0
@@ -80,9 +83,11 @@ index 0000000..1f8f9ce
 +
 +package com.android.settings.gestures;
 +
++import android.app.ActivityManager;
 +import android.content.Context;
 +import android.content.om.OverlayInfo;
 +import android.content.om.OverlayManager;
++import android.content.pm.PackageManager;
 +import android.os.UserHandle;
 +import android.util.Log;
 +
@@ -92,6 +97,9 @@ index 0000000..1f8f9ce
 +/**
 + * Hides the gesture navigation hint by enabling an overlay that makes it transparent in the
 + * launcher. The switch is only available on devices that ship the overlay.
++ *
++ * The launcher reads the colors only when it creates the hint and does not create it again when
++ * an overlay changes, so its process is restarted to apply the change.
 + */
 +public class HideNavigationHintPreferenceController extends TogglePreferenceController {
 +
@@ -99,6 +107,8 @@ index 0000000..1f8f9ce
 +
 +    private static final String OVERLAY_PACKAGE =
 +            "com.google.android.apps.nexuslauncher.overlay.nohint";
++
++    private static final String LAUNCHER_PACKAGE = "com.google.android.apps.nexuslauncher";
 +
 +    private final OverlayManager mOverlayManager;
 +
@@ -122,16 +132,27 @@ index 0000000..1f8f9ce
 +    public boolean setChecked(boolean isChecked) {
 +        try {
 +            mOverlayManager.setEnabled(OVERLAY_PACKAGE, isChecked, UserHandle.CURRENT);
-+            return true;
 +        } catch (IllegalStateException | SecurityException e) {
 +            Log.e(TAG, "Failed to set the overlay to " + isChecked, e);
 +            return false;
 +        }
++        restartLauncher();
++        return true;
 +    }
 +
 +    @Override
 +    public int getSliceHighlightMenuRes() {
 +        return R.string.menu_key_system;
++    }
++
++    private void restartLauncher() {
++        try {
++            final int uid = mContext.getPackageManager().getPackageUid(LAUNCHER_PACKAGE, 0);
++            mContext.getSystemService(ActivityManager.class)
++                    .killUid(uid, "navigation hint changed");
++        } catch (PackageManager.NameNotFoundException | SecurityException e) {
++            Log.e(TAG, "Failed to restart the launcher", e);
++        }
 +    }
 +
 +    private OverlayInfo getOverlayInfo() {
