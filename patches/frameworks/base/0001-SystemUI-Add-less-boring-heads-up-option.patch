@@ -1,0 +1,149 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: RatmuX <RatmuX@users.noreply.github.com>
+Date: Sat, 26 Dec 2026 20:41:50 +0300
+Subject: [PATCH] SystemUI: Add less boring heads-up option
+
+Only let calls, alarms and the default phone and SMS apps show heads-up
+notifications while the less_boring_heads_up global setting is enabled.
+
+Notifications with a full-screen intent are always allowed: without a
+heads-up they would not be shown at all on an unlocked device.
+
+Based on the option from crDroid and Evolution X (af0f3a016309) by
+Pranav Vashi, ezio84 and minaripenguin.
+
+Signed-off-by: RatmuX <RatmuX@users.noreply.github.com>
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ .../interruption/LessBoringHeadsUpFilter.java | 101 ++++++++++++++++++
+ .../phone/StatusBarNotificationPresenter.java |   2 +
+ 2 files changed, 103 insertions(+)
+ create mode 100644 packages/SystemUI/src/com/android/systemui/statusbar/notification/interruption/LessBoringHeadsUpFilter.java
+
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/notification/interruption/LessBoringHeadsUpFilter.java b/packages/SystemUI/src/com/android/systemui/statusbar/notification/interruption/LessBoringHeadsUpFilter.java
+new file mode 100644
+index 00000000..ad758562
+--- /dev/null
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/notification/interruption/LessBoringHeadsUpFilter.java
+@@ -0,0 +1,101 @@
++/*
++ * SPDX-FileCopyrightText: 2026 RatmuX
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.systemui.statusbar.notification.interruption;
++
++import static com.android.systemui.statusbar.notification.interruption.VisualInterruptionType.PEEK;
++
++import android.app.Notification;
++import android.app.role.RoleManager;
++import android.content.Context;
++import android.database.ContentObserver;
++import android.os.UserHandle;
++import android.provider.Settings;
++import android.service.notification.StatusBarNotification;
++import android.util.SparseArray;
++
++import androidx.annotation.NonNull;
++
++import com.android.systemui.statusbar.notification.collection.NotificationEntry;
++
++import java.util.HashSet;
++import java.util.Set;
++
++/**
++ * Only lets calls, alarms and the default phone and SMS apps show heads-up notifications while
++ * the user has enabled the less boring heads-up setting.
++ *
++ * Everything in here runs on the main thread.
++ */
++public class LessBoringHeadsUpFilter extends VisualInterruptionFilter {
++
++    /** Global setting, 1 when enabled. Also used by the switch in Settings. */
++    private static final String LESS_BORING_HEADS_UP = "less_boring_heads_up";
++
++    private final Context mContext;
++    private final RoleManager mRoleManager;
++
++    /** Default phone and SMS apps by user id, cleared whenever a default app changes. */
++    private final SparseArray<Set<String>> mAllowedPackages = new SparseArray<>();
++
++    private boolean mEnabled;
++
++    public LessBoringHeadsUpFilter(@NonNull Context context) {
++        super(Set.of(PEEK), "less boring heads up");
++        mContext = context;
++        mRoleManager = context.getSystemService(RoleManager.class);
++    }
++
++    @Override
++    public void start() {
++        final ContentObserver observer = new ContentObserver(mContext.getMainThreadHandler()) {
++            @Override
++            public void onChange(boolean selfChange) {
++                mEnabled = Settings.Global.getInt(mContext.getContentResolver(),
++                        LESS_BORING_HEADS_UP, 0) != 0;
++            }
++        };
++        mContext.getContentResolver().registerContentObserver(
++                Settings.Global.getUriFor(LESS_BORING_HEADS_UP),
++                false /* notifyForDescendants */, observer);
++        observer.onChange(true /* selfChange */);
++
++        mRoleManager.addOnRoleHoldersChangedListenerAsUser(mContext.getMainExecutor(),
++                (roleName, user) -> mAllowedPackages.clear(), UserHandle.ALL);
++    }
++
++    @Override
++    public boolean shouldSuppress(@NonNull NotificationEntry entry) {
++        if (!mEnabled) {
++            return false;
++        }
++
++        final StatusBarNotification sbn = entry.getSbn();
++        final Notification notification = sbn.getNotification();
++
++        // Notifications with a full-screen intent are time-sensitive, like an alarm or an incoming
++        // call. On an unlocked device they would be shown neither way without a heads-up.
++        if (notification.fullScreenIntent != null
++                || notification.isStyle(Notification.CallStyle.class)
++                || Notification.CATEGORY_CALL.equals(notification.category)
++                || Notification.CATEGORY_ALARM.equals(notification.category)) {
++            return false;
++        }
++
++        return !getAllowedPackages(sbn.getNormalizedUserId()).contains(sbn.getPackageName());
++    }
++
++    private Set<String> getAllowedPackages(int userId) {
++        Set<String> packages = mAllowedPackages.get(userId);
++        if (packages == null) {
++            final UserHandle user = UserHandle.of(userId);
++            packages = new HashSet<>(
++                    mRoleManager.getRoleHoldersAsUser(RoleManager.ROLE_DIALER, user));
++            packages.addAll(mRoleManager.getRoleHoldersAsUser(RoleManager.ROLE_SMS, user));
++            mAllowedPackages.put(userId, packages);
++        }
++        return packages;
++    }
++}
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/phone/StatusBarNotificationPresenter.java b/packages/SystemUI/src/com/android/systemui/statusbar/phone/StatusBarNotificationPresenter.java
+index 20402508..c421c4da 100644
+--- a/packages/SystemUI/src/com/android/systemui/statusbar/phone/StatusBarNotificationPresenter.java
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/phone/StatusBarNotificationPresenter.java
+@@ -58,6 +58,7 @@ import com.android.systemui.statusbar.notification.collection.NotificationEntry;
+ import com.android.systemui.statusbar.notification.collection.render.NotifShadeEventSource;
+ import com.android.systemui.statusbar.notification.domain.interactor.NotificationAlertsInteractor;
+ import com.android.systemui.statusbar.notification.headsup.HeadsUpManager;
++import com.android.systemui.statusbar.notification.interruption.LessBoringHeadsUpFilter;
+ import com.android.systemui.statusbar.notification.interruption.VisualInterruptionCondition;
+ import com.android.systemui.statusbar.notification.interruption.VisualInterruptionDecisionProvider;
+ import com.android.systemui.statusbar.notification.interruption.VisualInterruptionFilter;
+@@ -180,6 +181,7 @@ class StatusBarNotificationPresenter implements NotificationPresenter, CommandQu
+             visualInterruptionDecisionProvider.addCondition(mVrModeCondition);
+             visualInterruptionDecisionProvider.addFilter(mNeedsRedactionFilter);
+             visualInterruptionDecisionProvider.addCondition(mPanelsDisabledCondition);
++            visualInterruptionDecisionProvider.addFilter(new LessBoringHeadsUpFilter(context));
+             mLockscreenUserManager.setUpWithPresenter(this);
+             mGutsManager.setUpWithPresenter(
+                     this, mNotifListContainer, mOnSettingsClickListener);

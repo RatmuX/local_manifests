@@ -1,0 +1,68 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: RatmuX <RatmuX@users.noreply.github.com>
+Date: Sat, 26 Dec 2026 20:41:46 +0300
+Subject: [PATCH 1/2] Settings: Add less boring heads-up switch
+
+Let the user limit heads-up notifications to calls, alarms and the default
+phone and SMS apps. SystemUI reads the same global setting.
+
+Signed-off-by: RatmuX <RatmuX@users.noreply.github.com>
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ res/values-tr/less_boring_heads_up_strings.xml | 10 ++++++++++
+ res/values/less_boring_heads_up_strings.xml    | 10 ++++++++++
+ res/xml/configure_notification_settings.xml    |  8 ++++++++
+ 3 files changed, 28 insertions(+)
+ create mode 100644 res/values-tr/less_boring_heads_up_strings.xml
+ create mode 100644 res/values/less_boring_heads_up_strings.xml
+
+diff --git a/res/values-tr/less_boring_heads_up_strings.xml b/res/values-tr/less_boring_heads_up_strings.xml
+new file mode 100644
+index 0000000..53904f3
+--- /dev/null
++++ b/res/values-tr/less_boring_heads_up_strings.xml
+@@ -0,0 +1,10 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++    SPDX-FileCopyrightText: 2026 RatmuX
++    SPDX-License-Identifier: Apache-2.0
++-->
++<resources>
++    <!-- Less boring heads up -->
++    <string name="less_boring_heads_up_title">Heads-up: yalnızca arama ve SMS</string>
++    <string name="less_boring_heads_up_summary">Yalnızca aramalar, alarmlar ve varsayılan telefon ile SMS uygulamaları için pop-up göster</string>
++</resources>
+diff --git a/res/values/less_boring_heads_up_strings.xml b/res/values/less_boring_heads_up_strings.xml
+new file mode 100644
+index 0000000..ceb145d
+--- /dev/null
++++ b/res/values/less_boring_heads_up_strings.xml
+@@ -0,0 +1,10 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++    SPDX-FileCopyrightText: 2026 RatmuX
++    SPDX-License-Identifier: Apache-2.0
++-->
++<resources>
++    <!-- Less boring heads up -->
++    <string name="less_boring_heads_up_title">Less boring heads-up</string>
++    <string name="less_boring_heads_up_summary">Only show heads-up notifications for calls, alarms, and the default phone and SMS apps</string>
++</resources>
+diff --git a/res/xml/configure_notification_settings.xml b/res/xml/configure_notification_settings.xml
+index 58f6a79..d38fc22 100644
+--- a/res/xml/configure_notification_settings.xml
++++ b/res/xml/configure_notification_settings.xml
+@@ -250,5 +250,13 @@
+             android:title="@string/heads_up_notifications_enabled_title"
+             android:summary="@string/heads_up_notifications_enabled_summary" />
+ 
++        <!-- Less boring heads up -->
++        <com.android.settings.custom.preference.GlobalSettingSwitchPreference
++            android:key="less_boring_heads_up"
++            android:order="24"
++            android:title="@string/less_boring_heads_up_title"
++            android:summary="@string/less_boring_heads_up_summary"
++            android:dependency="heads_up_notifications_enabled" />
++
+     </PreferenceCategory>
+ </PreferenceScreen>
